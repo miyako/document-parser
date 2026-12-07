@@ -1,0 +1,46 @@
+name: Bump version
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Prefix-free SemVer to set, e.g. 0.1.1 (must be greater than the current version)
+        type: string
+        required: true
+
+permissions:
+  contents: write
+
+env:
+  PYTHONPATH: scripts
+
+# Share the release lock so a bump and a release never mutate refs at once.
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  bump:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Set version in the manifests
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ inputs.version }}
+        run: python scripts/bump_version.py --version "$VERSION"
+      - name: Commit and push the bump
+        env:
+          VERSION: ${{ inputs.version }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add template.json package.json
+          git commit -m "Bump version to $VERSION"
+          git push

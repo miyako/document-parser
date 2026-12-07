@@ -78,6 +78,11 @@ Signing requires the six `APPLE_DEVELOPER_ID_CERTIFICATE`,
 `NOTARYTOOL_APPLE_ID`, `NOTARYTOOL_TEAM_ID`, and `NOTARYTOOL_PASSWORD`
 Actions secrets. Secret names alone do not prove credentials are valid.
 
+A new version is set with the **Bump version** dispatch, which writes the
+version into `template.json` and `package.json` and pushes the commit. It
+refuses a version that does not increase or that already has a tag or release,
+so it must run before every publishing dispatch.
+
 Publishing is a separate explicit choice on a dispatch from `main`. The workflow
 checks the tag is available, creates it only after acceptance, publishes the
 assets and compares their downloaded bytes. A failure after tag creation may
