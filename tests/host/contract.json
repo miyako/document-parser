@@ -1,0 +1,23 @@
+{
+  "schema": 1,
+  "feature": {
+    "casesPath": "/cases",
+    "caseCount": 4,
+    "caseAssertions": [{"path": "/value", "matches": "(?s).*Hello world.*"}],
+    "assertions": [
+      {"path": "/invalidFormat/error/code", "equals": "invalid_options"},
+      {"path": "/missing/error/code", "equals": "invalid_input"},
+      {"path": "/invalidPdf/error/code", "equals": "cli_error"},
+      {"path": "/default/value", "matches": "(?s).*Hello world.*"},
+      {"path": "/pdf/value", "matches": "(?s).*Quarterly Report.*"},
+      {"path": "/jsonSchema", "equals": "DoclingDocument"}
+    ]
+  },
+  "execution": {
+    "successPaths": ["/version", "/formats"],
+    "assertions": [
+      {"path": "/version/value", "equals": "extract 0.1.2\n"},
+      {"path": "/formats/value", "matches": "(?s).*pdf.*"}
+    ]
+  }
+}

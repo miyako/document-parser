@@ -1,0 +1,11 @@
+/build/
+/dist/
+/component/document-parser/Resources/bin/
+/component/document-parser/Project/DerivedData/
+/component/document-parser/Libraries/
+/component/document-parser/Resources/en.lproj/
+/tooling/compiler/Project/Sources/catalog.4DCatalog
+/tooling/compiler/Project/DerivedData/
+userPreferences.*/
+__pycache__/
+.DS_Store
