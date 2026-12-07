@@ -1,0 +1,143 @@
+name: Release
+
+on:
+  workflow_dispatch:
+    inputs:
+      publish:
+        description: Publish the signed, accepted assets (main only)
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+env:
+  PYTHONPATH: scripts
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  native:
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [macos-15-intel, windows-2022]
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Fetch and verify pinned upstream binaries
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python scripts/fetch_extract.py
+      - name: Exercise the native CLI
+        run: python scripts/test_native.py
+
+  build:
+    needs: native
+    runs-on: macos-15
+    outputs:
+      tag: ${{ steps.version.outputs.tag }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Validate source and resolve version
+        id: version
+        env:
+          PUBLISH: ${{ inputs.publish }}
+          GH_TOKEN: ${{ github.token }}
+        run: python scripts/release_preflight.py
+      - name: Run regression tests
+        run: python -m unittest discover -s tests -v
+      - name: Fetch and verify pinned upstream binaries
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python scripts/fetch_extract.py
+      - name: Download SHA-256-pinned tool4D
+        run: python scripts/ci_config.py download-tool4d
+      - name: Test source component and compile
+        run: |
+          python scripts/test_native.py
+          python scripts/test_4d.py --tool4d .tools/tool4d.app/Contents/MacOS/tool4d
+          cp build/host-status.json build/source-host-status.json
+          python scripts/compile_component.py --tool4d .tools/tool4d.app/Contents/MacOS/tool4d
+          python scripts/package_component.py --repository "$GITHUB_REPOSITORY" --tag "$RELEASE_TAG" --unpack-test
+          python scripts/test_4d.py --tool4d .tools/tool4d.app/Contents/MacOS/tool4d --component build/release-test/document-parser.4dbase
+        env:
+          RELEASE_TAG: ${{ steps.version.outputs.tag }}
+      - name: Sign, notarize and staple the component
+        env:
+          RELEASE_TAG: ${{ steps.version.outputs.tag }}
+          RELEASE_SHA: ${{ github.sha }}
+          APPLE_DEVELOPER_ID_CERTIFICATE: ${{ secrets.APPLE_DEVELOPER_ID_CERTIFICATE }}
+          APPLE_DEVELOPER_ID_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_DEVELOPER_ID_CERTIFICATE_PASSWORD }}
+          KEYCHAIN_PASSWORD: ${{ secrets.KEYCHAIN_PASSWORD }}
+          NOTARYTOOL_APPLE_ID: ${{ secrets.NOTARYTOOL_APPLE_ID }}
+          NOTARYTOOL_TEAM_ID: ${{ secrets.NOTARYTOOL_TEAM_ID }}
+          NOTARYTOOL_PASSWORD: ${{ secrets.NOTARYTOOL_PASSWORD }}
+        run: |
+          python -c 'from fetch_extract import verify_installed; verify_installed()'
+          python scripts/sign_release.py sign --require-apple-signing
+      - name: Accept final signed assets
+        env:
+          RELEASE_TAG: ${{ steps.version.outputs.tag }}
+          RELEASE_SHA: ${{ github.sha }}
+        run: |
+          python -c 'from package_component import unpack_for_test; from pathlib import Path; unpack_for_test(Path("."), Path("dist/document-parser.zip"))'
+          python scripts/test_4d.py --tool4d .tools/tool4d.app/Contents/MacOS/tool4d --component build/release-test/document-parser.4dbase
+          python scripts/release_evidence.py prepare --repository "$GITHUB_REPOSITORY" --tag "$RELEASE_TAG" --sha "$RELEASE_SHA"
+          python scripts/release_evidence.py verify --repository "$GITHUB_REPOSITORY" --tag "$RELEASE_TAG" --sha "$RELEASE_SHA"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: signed-component
+          path: |
+            dist/document-parser.zip
+            dist/document-parser.dmg
+            dist/document-parser-signing.json
+            dist/document-parser.acceptance.json
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: acceptance-diagnostics
+          path: |
+            build/compile-status.json
+            build/source-host-status.json
+            build/host-status.json
+          if-no-files-found: warn
+
+  publish:
+    if: inputs.publish && github.ref == 'refs/heads/main'
+    needs: [native, build]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/download-artifact@v4
+        with:
+          name: signed-component
+          path: dist
+      - name: Verify, publish and compare downloaded assets
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ needs.build.outputs.tag }}
+          RELEASE_SHA: ${{ github.sha }}
+        run: python scripts/publish_release.py --repository "$GITHUB_REPOSITORY" --tag "$RELEASE_TAG" --sha "$RELEASE_SHA"

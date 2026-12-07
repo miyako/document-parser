@@ -20,6 +20,16 @@ ASSETS = {
 }
 
 
+def verify_installed(root=None):
+    base = Path(ROOT if root is None else root) / "component/document-parser/Resources/bin"
+    for name, (expected, destination) in ASSETS.items():
+        path = base / destination
+        if not path.is_file() or any(item.is_symlink() for item in (path, *path.parents)):
+            raise ValueError(f"missing regular executable for {name}")
+        if hashlib.sha256(path.read_bytes()).hexdigest() != expected:
+            raise ValueError(f"SHA-256 mismatch for {name}")
+
+
 def main():
     with tempfile.TemporaryDirectory() as temporary:
         subprocess.run(
@@ -39,6 +49,7 @@ def main():
             shutil.copyfile(Path(temporary) / name, target)
             target.chmod(0o755)
             print(f"Verified {name} -> {target.relative_to(ROOT)}")
+        verify_installed()
 
 
 if __name__ == "__main__":

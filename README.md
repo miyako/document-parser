@@ -6,7 +6,6 @@ macOS universal and Windows x64; no models, Python, or runtime downloads.
 
 After a release is published, install it with the 4D Dependency manager using
 `miyako/document-parser`, or place the released `.4dbase` in `Components/`.
-No release has been published yet.
 
 ```4d
 var $parser : cs.documentParser.DocumentParser
@@ -66,3 +65,23 @@ Run the host checks with `python3 scripts/test_4d.py --tool4d /path/to/tool4d`.
 For the compiled package, add `--component build/release-test/document-parser.4dbase`
 after packaging with `--unpack-test`. The PDF test fixture comes from the
 [extract-cli v0.1.2 corpus](https://github.com/miyako/extract-cli/tree/v0.1.2/test/corpus).
+
+## Release
+
+The manually dispatched **Release** workflow defaults to a non-publishing
+acceptance run. It verifies the upstream hashes, runs the CLI on macOS Intel
+and Windows x64, compiles and tests the component with tool4D on Apple Silicon,
+signs the macOS CLI and 4D library, notarizes and staples a DMG, and tests the
+ZIP rebuilt from that DMG. It uploads the signed artifacts and evidence.
+Signing requires the six `APPLE_DEVELOPER_ID_CERTIFICATE`,
+`APPLE_DEVELOPER_ID_CERTIFICATE_PASSWORD`, `KEYCHAIN_PASSWORD`,
+`NOTARYTOOL_APPLE_ID`, `NOTARYTOOL_TEAM_ID`, and `NOTARYTOOL_PASSWORD`
+Actions secrets. Secret names alone do not prove credentials are valid.
+
+Publishing is a separate explicit choice on a dispatch from `main`. The workflow
+checks the tag is available, creates it only after acceptance, publishes the
+assets and compares their downloaded bytes. A failure after tag creation may
+require manual cleanup. The ZIP itself cannot be stapled; its contents come
+from the accepted, stapled DMG. Native Windows and Intel macOS **4D host**
+execution remain separate checks; the workflow's native CLI checks are not a
+substitute.

@@ -1,5 +1,6 @@
 /build/
 /dist/
+/.tools/
 /component/document-parser/Resources/bin/
 /component/document-parser/Project/DerivedData/
 /component/document-parser/Libraries/
