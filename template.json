@@ -7,5 +7,5 @@
   "language": "cpp",
   "feature": "Offline document extraction",
   "feature_class": "DocumentParser",
-  "version": "0.1.2"
+  "version": "0.1.3"
 }
