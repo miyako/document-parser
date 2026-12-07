@@ -66,6 +66,8 @@ jobs:
         run: python scripts/fetch_extract.py
       - name: Download SHA-256-pinned tool4D
         run: python scripts/ci_config.py download-tool4d
+      - name: Generate component icons from assets
+        run: python scripts/generate_icons.py
       - name: Test source component and compile
         run: |
           python scripts/test_native.py
