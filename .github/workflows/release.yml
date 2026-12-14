@@ -39,8 +39,52 @@ jobs:
       - name: Exercise the native CLI
         run: python scripts/test_native.py
 
-  build:
+  windows-unsigned:
+    name: Stage the pinned unsigned Windows executable
     needs: native
+    runs-on: windows-2022
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    outputs:
+      artifact-id: ${{ steps.unsigned.outputs.artifact-id }}
+      artifact-digest: ${{ steps.unsigned.outputs.artifact-digest }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Fetch and verify pinned upstream binaries
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python scripts/fetch_extract.py
+      - name: Upload the pinned unsigned executable
+        id: unsigned
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: windows-unsigned-${{ github.run_id }}-${{ github.run_attempt }}
+          path: component/document-parser/Resources/bin/Windows/extract.exe
+          if-no-files-found: error
+          retention-days: 1
+          compression-level: 0
+
+  sign-windows:
+    name: Sign the Windows executable through the central service
+    needs: windows-unsigned
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      actions: read
+      id-token: write
+    uses: miyako/4d-windows-signing/.github/workflows/sign-windows.yml@64b109de5473650452815bffe045dc2006abfaf4
+    with:
+      unsigned-artifact-id: ${{ needs.windows-unsigned.outputs.artifact-id }}
+      unsigned-artifact-digest: ${{ needs.windows-unsigned.outputs.artifact-digest }}
+
+  build:
+    needs: [native, sign-windows]
     runs-on: macos-15
     outputs:
       tag: ${{ steps.version.outputs.tag }}
@@ -64,6 +108,33 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: python scripts/fetch_extract.py
+      - name: Download the central signed Windows artifact
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          artifact-ids: ${{ needs.sign-windows.outputs.signed-artifact-id }}
+          path: .windows-signed
+          merge-multiple: true
+      - name: Verify the central signed Windows artifact
+        env:
+          GH_TOKEN: ${{ github.token }}
+          UNSIGNED_ARTIFACT_ID: ${{ needs.windows-unsigned.outputs.artifact-id }}
+          UNSIGNED_ARTIFACT_DIGEST: ${{ needs.windows-unsigned.outputs.artifact-digest }}
+          SIGNED_ARTIFACT_ID: ${{ needs.sign-windows.outputs.signed-artifact-id }}
+          SIGNED_ARTIFACT_DIGEST: ${{ needs.sign-windows.outputs.signed-artifact-digest }}
+        run: python scripts/verify_signed_windows_artifact.py .windows-signed
+      - name: Stage the signed Windows executable and its evidence
+        run: |
+          python - <<'PY'
+          import shutil
+          from pathlib import Path
+          root = Path(".windows-signed")
+          executable = Path("component/document-parser/Resources/bin/Windows/extract.exe")
+          shutil.copyfile(root / "signed/extract.exe", executable)
+          shutil.copyfile(root / "evidence.json",
+                          Path(str(executable) + ".signing-evidence.json"))
+          from fetch_extract import verify_installed
+          verify_installed()
+          PY
       - name: Download SHA-256-pinned tool4D
         run: python scripts/ci_config.py download-tool4d
       - name: Generate component icons from assets

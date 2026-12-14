@@ -26,8 +26,16 @@ def verify_installed(root=None):
         path = base / destination
         if not path.is_file() or any(item.is_symlink() for item in (path, *path.parents)):
             raise ValueError(f"missing regular executable for {name}")
-        if hashlib.sha256(path.read_bytes()).hexdigest() != expected:
-            raise ValueError(f"SHA-256 mismatch for {name}")
+        if hashlib.sha256(path.read_bytes()).hexdigest() == expected:
+            continue
+        # The released Windows binary is the Authenticode-signed form of the
+        # pinned upstream asset; accept it only with central evidence binding
+        # the signed bytes back to that exact pin.
+        if name == "extract-windows-x64.exe":
+            from verify_signed_windows_artifact import component_evidence_digest
+            component_evidence_digest(path)
+            continue
+        raise ValueError(f"SHA-256 mismatch for {name}")
 
 
 def main():
