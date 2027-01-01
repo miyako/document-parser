@@ -1,5 +1,6 @@
 """Static delivery tests: synthetic binary headers never execute or use toolchains."""
 import json
+import plistlib
 from pathlib import Path
 import struct
 import sys
@@ -109,6 +110,12 @@ class DeliveryTests(unittest.TestCase):
         (self.root / "template.json").write_text(json.dumps(self.config), encoding="utf-8")
         (self.root / "package.json").write_text(
             json.dumps({"name": self.config["repository"], "version": self.config["version"]}), encoding="utf-8")
+        (self.root / "Info.plist").write_bytes(plistlib.dumps({
+            "CFBundleDisplayName": self.config["repository"],
+            "CFBundleName": self.config["repository"],
+            "CFBundleShortVersionString": self.config["version"],
+            "CFBundleVersion": self.config["version"],
+        }, sort_keys=False))
 
     def write_status(self):
         self.status["input_sha256"] = input_digest(self.root)

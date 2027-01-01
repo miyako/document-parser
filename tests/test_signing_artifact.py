@@ -31,6 +31,16 @@ def make_pe(marker):
 
 
 class ReleaseWorkflowWiringTests(unittest.TestCase):
+    def test_single_plist_driven_bump_and_release_dispatch(self):
+        contents = (ROOT / ".github/workflows/release.yml").read_text(encoding="utf-8")
+        self.assertIn("mode:", contents)
+        self.assertIn("default: patch", contents)
+        self.assertNotIn("inputs.publish", contents)
+        self.assertIn("scripts/bump_version.py --mode", contents)
+        self.assertIn("git push origin HEAD:main", contents)
+        self.assertNotIn("needs.native.outputs", contents)
+        self.assertFalse((ROOT / ".github/workflows/bump-version.yml").exists())
+
     def test_signed_artifact_is_downloaded_by_artifact_id(self):
         contents = (ROOT / ".github/workflows/release.yml").read_text(encoding="utf-8")
         step = re.search(

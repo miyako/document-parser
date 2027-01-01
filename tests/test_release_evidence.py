@@ -34,8 +34,8 @@ class EvidenceTests(unittest.TestCase):
             "dmg": {"stapled": True, "validated": True, "sha256": self.dmg},
             "zip": {"sha256": self.zip, "stapled": False, "notarizedViaDMG": True,
                     "origin": "final-mounted-accepted-DMG"},
-            "signedFiles": [{"path": "Resources/bin/macOS/extract", "verified": True},
-                            {"path": "Libraries/lib4d-arm64.dylib", "verified": True}],
+            "signedFiles": [{"path": "Contents/Resources/bin/macOS/extract", "verified": True},
+                            {"path": "Contents/Libraries/lib4d-arm64.dylib", "verified": True}],
         }
         proof_hash = self.write_asset(self.name + "-signing.json", json.dumps(proof).encode())
         self.report = {"schema": 1, "sourceSHA": self.sha, "version": "0.1.0",

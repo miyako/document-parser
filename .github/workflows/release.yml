@@ -3,10 +3,12 @@ name: Release
 on:
   workflow_dispatch:
     inputs:
-      publish:
-        description: Publish the signed, accepted assets (main only)
-        type: boolean
-        default: false
+      mode:
+        description: Semantic version increment applied before this release
+        type: choice
+        options: [patch, minor, major]
+        default: patch
+        required: true
 
 permissions:
   contents: read
@@ -19,7 +21,48 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  prepare:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    outputs:
+      revision: ${{ steps.bump.outputs.revision }}
+      tag: ${{ steps.bump.outputs.tag }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Bump the plist and synchronized manifests, then commit the prepared source
+        id: bump
+        env:
+          MODE: ${{ inputs.mode }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          python scripts/bump_version.py --mode "$MODE"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -- Info.plist template.json package.json
+          changed="$(git diff --cached --name-only)"
+          expected=$'Info.plist\npackage.json\ntemplate.json'
+          if [[ "$changed" != "$expected" ]]; then
+            echo "unexpected version surfaces: $changed" >&2
+            exit 1
+          fi
+          git commit -m "Bump component version"
+          git push origin HEAD:main
+          {
+            echo "revision=$(git rev-parse HEAD)"
+            echo "tag=$(python3 -c 'import plistlib; print(plistlib.load(open("Info.plist", "rb"))["CFBundleShortVersionString"])')"
+          } >> "$GITHUB_OUTPUT"
+
   native:
+    needs: prepare
     strategy:
       fail-fast: false
       matrix:
@@ -28,7 +71,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: ${{ github.sha }}
+          ref: ${{ needs.prepare.outputs.revision }}
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
@@ -41,7 +84,7 @@ jobs:
 
   windows-unsigned:
     name: Stage the pinned unsigned Windows executable
-    needs: native
+    needs: [prepare, native]
     runs-on: windows-2022
     timeout-minutes: 15
     permissions:
@@ -52,7 +95,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: ${{ github.sha }}
+          ref: ${{ needs.prepare.outputs.revision }}
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
@@ -84,22 +127,20 @@ jobs:
       unsigned-artifact-digest: ${{ needs.windows-unsigned.outputs.artifact-digest }}
 
   build:
-    needs: [native, sign-windows]
+    needs: [prepare, native, sign-windows]
     runs-on: macos-15
-    outputs:
-      tag: ${{ steps.version.outputs.tag }}
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: ${{ github.sha }}
+          ref: ${{ needs.prepare.outputs.revision }}
           fetch-depth: 0
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
-      - name: Validate source and resolve version
-        id: version
+      - name: Validate prepared source and resolve version
         env:
-          PUBLISH: ${{ inputs.publish }}
+          RELEASE_SHA: ${{ needs.prepare.outputs.revision }}
+          RELEASE_TAG: ${{ needs.prepare.outputs.tag }}
           GH_TOKEN: ${{ github.token }}
         run: python scripts/release_preflight.py
       - name: Run regression tests
@@ -148,11 +189,11 @@ jobs:
           python scripts/package_component.py --repository "$GITHUB_REPOSITORY" --tag "$RELEASE_TAG" --unpack-test
           python scripts/test_4d.py --tool4d .tools/tool4d.app/Contents/MacOS/tool4d --component build/release-test/document-parser.4dbase
         env:
-          RELEASE_TAG: ${{ steps.version.outputs.tag }}
+          RELEASE_TAG: ${{ needs.prepare.outputs.tag }}
       - name: Sign, notarize and staple the component
         env:
-          RELEASE_TAG: ${{ steps.version.outputs.tag }}
-          RELEASE_SHA: ${{ github.sha }}
+          RELEASE_TAG: ${{ needs.prepare.outputs.tag }}
+          RELEASE_SHA: ${{ needs.prepare.outputs.revision }}
           APPLE_DEVELOPER_ID_CERTIFICATE: ${{ secrets.APPLE_DEVELOPER_ID_CERTIFICATE }}
           APPLE_DEVELOPER_ID_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_DEVELOPER_ID_CERTIFICATE_PASSWORD }}
           KEYCHAIN_PASSWORD: ${{ secrets.KEYCHAIN_PASSWORD }}
@@ -164,8 +205,8 @@ jobs:
           python scripts/sign_release.py sign --require-apple-signing
       - name: Accept final signed assets
         env:
-          RELEASE_TAG: ${{ steps.version.outputs.tag }}
-          RELEASE_SHA: ${{ github.sha }}
+          RELEASE_TAG: ${{ needs.prepare.outputs.tag }}
+          RELEASE_SHA: ${{ needs.prepare.outputs.revision }}
         run: |
           python -c 'from package_component import unpack_for_test; from pathlib import Path; unpack_for_test(Path("."), Path("dist/document-parser.zip"))'
           python scripts/test_4d.py --tool4d .tools/tool4d.app/Contents/MacOS/tool4d --component build/release-test/document-parser.4dbase
@@ -191,15 +232,15 @@ jobs:
           if-no-files-found: warn
 
   publish:
-    if: inputs.publish && github.ref == 'refs/heads/main'
-    needs: [native, build]
+    if: github.ref == 'refs/heads/main'
+    needs: [prepare, native, build]
     runs-on: ubuntu-24.04
     permissions:
       contents: write
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: ${{ github.sha }}
+          ref: ${{ needs.prepare.outputs.revision }}
           fetch-depth: 0
       - uses: actions/setup-python@v5
         with:
@@ -211,6 +252,6 @@ jobs:
       - name: Verify, publish and compare downloaded assets
         env:
           GH_TOKEN: ${{ github.token }}
-          RELEASE_TAG: ${{ needs.build.outputs.tag }}
-          RELEASE_SHA: ${{ github.sha }}
+          RELEASE_TAG: ${{ needs.prepare.outputs.tag }}
+          RELEASE_SHA: ${{ needs.prepare.outputs.revision }}
         run: python scripts/publish_release.py --repository "$GITHUB_REPOSITORY" --tag "$RELEASE_TAG" --sha "$RELEASE_SHA"

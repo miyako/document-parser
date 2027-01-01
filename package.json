@@ -1,6 +1,6 @@
 {
   "name": "document-parser",
-  "version": "0.1.5",
+  "version": "21.0.0",
   "private": true,
   "description": "Offline document extraction",
   "license": "MIT",

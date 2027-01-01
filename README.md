@@ -6,6 +6,9 @@ macOS universal and Windows x64; no models, Python, or runtime downloads.
 
 After a release is published, install it with the 4D Dependency manager using
 `miyako/document-parser`, or place the released `.4dbase` in `Components/`.
+Release archives use the `document-parser.4dbase/Contents/` layout, with the
+root `Info.plist` copied to `Contents/Info.plist` and resources under
+`Contents/Resources/` and `Contents/Libraries/`.
 
 ```4d
 var $parser : cs.documentParser.DocumentParser
@@ -51,7 +54,7 @@ Install GitHub CLI and authenticate if needed, then run:
 ```sh
 python3 scripts/fetch_extract.py
 python3 scripts/compile_component.py --tool4d /path/to/tool4d
-python3 scripts/package_component.py --repository miyako/document-parser --tag 0.1.0
+python3 scripts/package_component.py --repository miyako/document-parser --tag 21.0.0
 ```
 
 The fetch step verifies both assets against SHA-256 digests committed in the
@@ -65,28 +68,31 @@ Run the host checks with `python3 scripts/test_4d.py --tool4d /path/to/tool4d`.
 For the compiled package, add `--component build/release-test/document-parser.4dbase`
 after packaging with `--unpack-test`. The PDF test fixture comes from the
 [extract-cli v0.1.2 corpus](https://github.com/miyako/extract-cli/tree/v0.1.2/test/corpus).
+For tool4d 20.x, the compiled-package check stages an exact-byte runtime view of
+the archived `.4DZ`, `Resources/`, and `Libraries/` because its scanner does not
+discover a `.4DZ` nested only below `Contents/`. The helper verifies file
+inventories and bytes; the release archive and verification inventory remain
+strictly `Contents/`.
 
 ## Release
 
-The manually dispatched **Release** workflow defaults to a non-publishing
-acceptance run. It verifies the upstream hashes, runs the CLI on macOS Intel
-and Windows x64, compiles and tests the component with tool4D on Apple Silicon,
-signs the macOS CLI and 4D library, notarizes and staples a DMG, and tests the
-ZIP rebuilt from that DMG. It uploads the signed artifacts and evidence.
-Signing requires the six `APPLE_DEVELOPER_ID_CERTIFICATE`,
+The manually dispatched **Release** workflow is the single bump-and-release
+entry point. Its `mode` input defaults to `patch` and also accepts `minor` or
+`major`. The root `Info.plist` is authoritative; the dispatch increments it and
+synchronizes `template.json` and `package.json` in one prepared commit on
+`main`. There is no separate candidate or publish choice: all existing native,
+compilation, signing, notarization and host-acceptance gates must pass before
+the workflow creates the tag and publishes the assets. It then compares the
+published downloads with the accepted bytes. A failure after tag creation may
+require manual cleanup.
+
+The workflow verifies upstream hashes, runs the CLI on macOS Intel and Windows
+x64, compiles and tests the component with tool4D on Apple Silicon, signs the
+macOS CLI and 4D library, notarizes and staples a DMG, and tests the ZIP rebuilt
+from that DMG. Signing requires the six `APPLE_DEVELOPER_ID_CERTIFICATE`,
 `APPLE_DEVELOPER_ID_CERTIFICATE_PASSWORD`, `KEYCHAIN_PASSWORD`,
-`NOTARYTOOL_APPLE_ID`, `NOTARYTOOL_TEAM_ID`, and `NOTARYTOOL_PASSWORD`
-Actions secrets. Secret names alone do not prove credentials are valid.
-
-A new version is set with the **Bump version** dispatch, which writes the
-version into `template.json` and `package.json` and pushes the commit. It
-refuses a version that does not increase or that already has a tag or release,
-so it must run before every publishing dispatch.
-
-Publishing is a separate explicit choice on a dispatch from `main`. The workflow
-checks the tag is available, creates it only after acceptance, publishes the
-assets and compares their downloaded bytes. A failure after tag creation may
-require manual cleanup. The ZIP itself cannot be stapled; its contents come
-from the accepted, stapled DMG. Native Windows and Intel macOS **4D host**
-execution remain separate checks; the workflow's native CLI checks are not a
-substitute.
+`NOTARYTOOL_APPLE_ID`, `NOTARYTOOL_TEAM_ID`, and `NOTARYTOOL_PASSWORD` Actions
+secrets. Secret names alone do not prove credentials are valid. The ZIP itself
+cannot be stapled; its contents come from the accepted, stapled DMG. Native
+Windows and Intel macOS **4D host** execution remain separate checks; the
+workflow's native CLI checks are not a substitute.
