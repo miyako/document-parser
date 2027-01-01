@@ -68,6 +68,11 @@ Run the host checks with `python3 scripts/test_4d.py --tool4d /path/to/tool4d`.
 For the compiled package, add `--component build/release-test/document-parser.4dbase`
 after packaging with `--unpack-test`. The PDF test fixture comes from the
 [extract-cli v0.1.2 corpus](https://github.com/miyako/extract-cli/tree/v0.1.2/test/corpus).
+For tool4d 20.x, the compiled-package check stages an exact-byte runtime view of
+the archived `.4DZ`, `Resources/`, and `Libraries/` because its scanner does not
+discover a `.4DZ` nested only below `Contents/`. The helper verifies file
+inventories and bytes; the release archive and verification inventory remain
+strictly `Contents/`.
 
 ## Release
 
