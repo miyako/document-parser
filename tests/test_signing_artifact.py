@@ -38,6 +38,7 @@ class ReleaseWorkflowWiringTests(unittest.TestCase):
         self.assertNotIn("inputs.publish", contents)
         self.assertIn("scripts/bump_version.py --mode", contents)
         self.assertIn("git push origin HEAD:main", contents)
+        self.assertNotIn("needs.native.outputs", contents)
         self.assertFalse((ROOT / ".github/workflows/bump-version.yml").exists())
 
     def test_signed_artifact_is_downloaded_by_artifact_id(self):

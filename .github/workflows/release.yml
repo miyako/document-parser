@@ -63,9 +63,6 @@ jobs:
 
   native:
     needs: prepare
-    outputs:
-      revision: ${{ needs.prepare.outputs.revision }}
-      tag: ${{ needs.prepare.outputs.tag }}
     strategy:
       fail-fast: false
       matrix:
@@ -87,7 +84,7 @@ jobs:
 
   windows-unsigned:
     name: Stage the pinned unsigned Windows executable
-    needs: native
+    needs: [prepare, native]
     runs-on: windows-2022
     timeout-minutes: 15
     permissions:
@@ -98,7 +95,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: ${{ needs.native.outputs.revision }}
+          ref: ${{ needs.prepare.outputs.revision }}
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
@@ -130,22 +127,20 @@ jobs:
       unsigned-artifact-digest: ${{ needs.windows-unsigned.outputs.artifact-digest }}
 
   build:
-    needs: [native, sign-windows]
+    needs: [prepare, native, sign-windows]
     runs-on: macos-15
-    outputs:
-      tag: ${{ needs.native.outputs.tag }}
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: ${{ needs.native.outputs.revision }}
+          ref: ${{ needs.prepare.outputs.revision }}
           fetch-depth: 0
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
       - name: Validate prepared source and resolve version
         env:
-          RELEASE_SHA: ${{ needs.native.outputs.revision }}
-          RELEASE_TAG: ${{ needs.native.outputs.tag }}
+          RELEASE_SHA: ${{ needs.prepare.outputs.revision }}
+          RELEASE_TAG: ${{ needs.prepare.outputs.tag }}
           GH_TOKEN: ${{ github.token }}
         run: python scripts/release_preflight.py
       - name: Run regression tests
@@ -194,11 +189,11 @@ jobs:
           python scripts/package_component.py --repository "$GITHUB_REPOSITORY" --tag "$RELEASE_TAG" --unpack-test
           python scripts/test_4d.py --tool4d .tools/tool4d.app/Contents/MacOS/tool4d --component build/release-test/document-parser.4dbase
         env:
-          RELEASE_TAG: ${{ needs.native.outputs.tag }}
+          RELEASE_TAG: ${{ needs.prepare.outputs.tag }}
       - name: Sign, notarize and staple the component
         env:
-          RELEASE_TAG: ${{ needs.native.outputs.tag }}
-          RELEASE_SHA: ${{ needs.native.outputs.revision }}
+          RELEASE_TAG: ${{ needs.prepare.outputs.tag }}
+          RELEASE_SHA: ${{ needs.prepare.outputs.revision }}
           APPLE_DEVELOPER_ID_CERTIFICATE: ${{ secrets.APPLE_DEVELOPER_ID_CERTIFICATE }}
           APPLE_DEVELOPER_ID_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_DEVELOPER_ID_CERTIFICATE_PASSWORD }}
           KEYCHAIN_PASSWORD: ${{ secrets.KEYCHAIN_PASSWORD }}
@@ -210,8 +205,8 @@ jobs:
           python scripts/sign_release.py sign --require-apple-signing
       - name: Accept final signed assets
         env:
-          RELEASE_TAG: ${{ needs.native.outputs.tag }}
-          RELEASE_SHA: ${{ needs.native.outputs.revision }}
+          RELEASE_TAG: ${{ needs.prepare.outputs.tag }}
+          RELEASE_SHA: ${{ needs.prepare.outputs.revision }}
         run: |
           python -c 'from package_component import unpack_for_test; from pathlib import Path; unpack_for_test(Path("."), Path("dist/document-parser.zip"))'
           python scripts/test_4d.py --tool4d .tools/tool4d.app/Contents/MacOS/tool4d --component build/release-test/document-parser.4dbase
@@ -238,14 +233,14 @@ jobs:
 
   publish:
     if: github.ref == 'refs/heads/main'
-    needs: [native, build]
+    needs: [prepare, native, build]
     runs-on: ubuntu-24.04
     permissions:
       contents: write
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: ${{ needs.native.outputs.revision }}
+          ref: ${{ needs.prepare.outputs.revision }}
           fetch-depth: 0
       - uses: actions/setup-python@v5
         with:
@@ -257,6 +252,6 @@ jobs:
       - name: Verify, publish and compare downloaded assets
         env:
           GH_TOKEN: ${{ github.token }}
-          RELEASE_TAG: ${{ needs.build.outputs.tag }}
-          RELEASE_SHA: ${{ needs.native.outputs.revision }}
+          RELEASE_TAG: ${{ needs.prepare.outputs.tag }}
+          RELEASE_SHA: ${{ needs.prepare.outputs.revision }}
         run: python scripts/publish_release.py --repository "$GITHUB_REPOSITORY" --tag "$RELEASE_TAG" --sha "$RELEASE_SHA"
