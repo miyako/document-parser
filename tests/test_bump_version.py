@@ -1,5 +1,6 @@
 """Unit tests for the release version bump helper."""
 import json
+import plistlib
 from pathlib import Path
 import sys
 import tempfile
@@ -31,6 +32,29 @@ class PrecedenceTests(unittest.TestCase):
         for value in ("v1.0.0", "1.0", "01.0.0", ""):
             with self.assertRaises(ValueError, msg=value):
                 bump_version.precedence(value)
+
+
+class ModeAndPlistTests(unittest.TestCase):
+    def test_mode_increments_stable_numeric_versions(self):
+        self.assertEqual(bump_version.next_version("21.0.0", "patch"), "21.0.1")
+        self.assertEqual(bump_version.next_version("21.0.0", "minor"), "21.1.0")
+        self.assertEqual(bump_version.next_version("21.0.0", "major"), "22.0.0")
+        with self.assertRaises(ValueError):
+            bump_version.next_version("21.0.0-rc.1", "patch")
+
+    def test_plist_version_round_trip_preserves_identity(self):
+        with tempfile.TemporaryDirectory() as scratch:
+            path = Path(scratch) / "Info.plist"
+            path.write_bytes(plistlib.dumps({
+                "CFBundleName": "document-parser", "CFBundleDisplayName": "document-parser",
+                "CFBundleShortVersionString": "21.0.0", "CFBundleVersion": "21.0.0",
+            }, sort_keys=False))
+            self.assertEqual(bump_version.read_plist_version(path), "21.0.0")
+            bump_version.write_plist_version(path, "21.0.1", "document-parser")
+            info = plistlib.loads(path.read_bytes())
+            self.assertEqual(info["CFBundleShortVersionString"], "21.0.1")
+            self.assertEqual(info["CFBundleVersion"], "21.0.1")
+            self.assertEqual(info["CFBundleName"], "document-parser")
 
 
 class WriteVersionTests(unittest.TestCase):

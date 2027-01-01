@@ -61,14 +61,15 @@ def check(root, repository, tag, revision, report):
         raise ValueError("accepted notarization and final mounted DMG assets are required")
     submission_uuid(notary.get("submissionUUID"))
     signed = proof.get("signedFiles")
-    required = {f"Resources/bin/macOS/{config['cli']}", "Libraries/lib4d-arm64.dylib"}
+    required = {f"Contents/Resources/bin/macOS/{config['cli']}",
+                "Contents/Libraries/lib4d-arm64.dylib"}
     if (not isinstance(signed, list) or not all(isinstance(item, dict)
             and item.get("verified") is True and isinstance(item.get("path"), str) for item in signed)):
         raise ValueError("verified signatures for the macOS CLI and 4D library are required")
     paths = [item["path"] for item in signed]
     if (len(paths) != len(set(paths)) or not required <= set(paths)
-            or any(path != f"Resources/bin/macOS/{config['cli']}"
-                   and (not path.startswith("Libraries/") or "\\" in path or ":" in path
+            or any(path != f"Contents/Resources/bin/macOS/{config['cli']}"
+                   and (not path.startswith("Contents/Libraries/") or "\\" in path or ":" in path
                         or any(part in ("", ".", "..") for part in path.split("/")))
                    for path in paths)):
         raise ValueError("signing proof contains unexpected native file paths")

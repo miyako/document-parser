@@ -13,7 +13,7 @@ def input_digest(root):
     root = Path(root).resolve()
     config = json.loads((root / "template.json").read_text())
     component = root / "component" / config["repository"]
-    files = [root / "template.json", root / "package.json", root / "LICENSE",
+    files = [root / "template.json", root / "package.json", root / "Info.plist", root / "LICENSE",
              component / "Project" / (config["repository"] + ".4DProject")]
     if (root / "workflow-contract.json").exists():
         files.append(root / "workflow-contract.json")

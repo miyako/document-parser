@@ -5,6 +5,7 @@ import hashlib
 import json
 import os
 import platform
+import plistlib
 from pathlib import Path, PurePosixPath
 import re
 import shutil
@@ -44,6 +45,21 @@ def load_config(root=ROOT, *, initialized=False, repository=None, tag=None):
         raise ValueError("package.json name must match template.json repository")
     if manifest.get("version") != config["version"]:
         raise ValueError("package.json version must match template.json version")
+    info_path = Path(root) / "Info.plist"
+    if not info_path.is_file() or info_path.is_symlink():
+        raise ValueError("root Info.plist must be a regular file")
+    try:
+        info = plistlib.loads(info_path.read_bytes())
+    except (OSError, plistlib.InvalidFileException) as error:
+        raise ValueError(f"invalid root Info.plist: {error}") from error
+    if not isinstance(info, dict):
+        raise ValueError("root Info.plist must contain a dictionary")
+    if (info.get("CFBundleShortVersionString") != config["version"]
+            or info.get("CFBundleVersion") != config["version"]):
+        raise ValueError("Info.plist version must match template.json and package.json")
+    if (info.get("CFBundleName") != config["repository"]
+            or info.get("CFBundleDisplayName") != config["repository"]):
+        raise ValueError("Info.plist bundle names must match template.json repository")
     if config["initialized"]:
         validate_initialization(
             config["repository"], config.get("namespace", ""), config["cli"],
