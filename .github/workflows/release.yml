@@ -116,7 +116,6 @@ jobs:
   sign-windows:
     name: Sign the Windows executable through the central service
     needs: windows-unsigned
-    timeout-minutes: 30
     permissions:
       contents: read
       actions: read
@@ -127,7 +126,7 @@ jobs:
       unsigned-artifact-digest: ${{ needs.windows-unsigned.outputs.artifact-digest }}
 
   build:
-    needs: [prepare, native, sign-windows]
+    needs: [prepare, native, windows-unsigned, sign-windows]
     runs-on: macos-15
     steps:
       - uses: actions/checkout@v4
